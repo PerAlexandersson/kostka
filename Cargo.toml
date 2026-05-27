@@ -13,6 +13,11 @@ path = "src/lib.rs"
 name = "kostka"
 path = "src/main.rs"
 
+[[bin]]
+name = "ktt_search"
+path = "src/bin/ktt_search.rs"
+required-features = ["populate"]
+
 [features]
 default = []
 populate = ["dep:dotenv", "dep:mysql"]

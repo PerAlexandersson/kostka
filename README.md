@@ -209,6 +209,27 @@ The experimental MariaDB batch loader is disabled by default. To include the
 cargo build --release --features populate
 ```
 
+## MariaDB
+
+The canonical MariaDB database for this project is the host-side `kostka`
+database, not the Docker Compose `db` service and not a legacy `openclaw`
+database.  It listens on the host at `127.0.0.1:3306`.
+
+Use the connection settings in `.env`:
+
+```text
+DB_HOST=localhost
+DB_USER=arxiv_user
+DB_NAME=kostka
+KOSTKA_DB_URL=mysql://...@127.0.0.1:3306/kostka
+```
+
+The main persisted table is:
+
+```text
+kostka.gt_ehrhart
+```
+
 ---
 
 ## CLI reference

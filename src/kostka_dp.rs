@@ -16,6 +16,109 @@ pub struct KostkaDpStats {
 ///
 /// DP state at level i: HashMap<Partition, BigUint> — number of paths from mu to each alpha.
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+type PartitionBuildHasher = BuildHasherDefault<PartitionKeyHasher>;
+type PartitionCountMap = HashMap<Partition, BigUint, PartitionBuildHasher>;
+
+#[derive(Clone, Copy, Debug)]
+struct PartitionKeyHasher {
+    state: u64,
+}
+
+impl Default for PartitionKeyHasher {
+    fn default() -> Self {
+        Self {
+            state: 0x9e37_79b9_7f4a_7c15,
+        }
+    }
+}
+
+impl Hasher for PartitionKeyHasher {
+    fn finish(&self) -> u64 {
+        avalanche(self.state)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut value = 0u64;
+            for (shift, byte) in chunk.iter().enumerate() {
+                value |= u64::from(*byte) << (8 * shift);
+            }
+            self.mix(value);
+        }
+    }
+
+    fn write_u8(&mut self, value: u8) {
+        self.mix(u64::from(value));
+    }
+
+    fn write_u16(&mut self, value: u16) {
+        self.mix(u64::from(value));
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.mix(u64::from(value));
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.mix(value);
+    }
+
+    fn write_u128(&mut self, value: u128) {
+        self.mix(value as u64);
+        self.mix((value >> 64) as u64);
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.mix(value as u64);
+    }
+
+    fn write_i8(&mut self, value: i8) {
+        self.mix(value as u64);
+    }
+
+    fn write_i16(&mut self, value: i16) {
+        self.mix(value as u64);
+    }
+
+    fn write_i32(&mut self, value: i32) {
+        self.mix(value as u64);
+    }
+
+    fn write_i64(&mut self, value: i64) {
+        self.mix(value as u64);
+    }
+
+    fn write_i128(&mut self, value: i128) {
+        self.write_u128(value as u128);
+    }
+
+    fn write_isize(&mut self, value: isize) {
+        self.mix(value as u64);
+    }
+}
+
+impl PartitionKeyHasher {
+    fn mix(&mut self, value: u64) {
+        self.state = self
+            .state
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .wrapping_add(value.rotate_left(27));
+    }
+}
+
+fn avalanche(mut value: u64) -> u64 {
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^ (value >> 31)
+}
+
+fn partition_count_map() -> PartitionCountMap {
+    HashMap::with_hasher(PartitionBuildHasher::default())
+}
 
 /// Legacy vector-building enumerator kept for correctness checks and benchmarking.
 pub fn horizontal_strip_extensions_legacy(
@@ -197,7 +300,7 @@ pub fn skew_kostka_legacy(
     };
 
     // Initial DP state: the single partition mu with count 1.
-    let mut dp: HashMap<Partition, BigUint> = HashMap::new();
+    let mut dp = partition_count_map();
     dp.insert(mu.clone(), BigUint::one());
 
     for &strip_size in w_eff {
@@ -207,7 +310,7 @@ pub fn skew_kostka_legacy(
         }
 
         // Build new DP map by merging extensions directly, avoiding an intermediate Vec.
-        let mut new_dp: HashMap<Partition, BigUint> = HashMap::new();
+        let mut new_dp = partition_count_map();
         for (alpha, count) in &dp {
             for beta in horizontal_strip_extensions_legacy(alpha, lambda, strip_size) {
                 *new_dp.entry(beta).or_insert_with(BigUint::zero) += count;
@@ -275,7 +378,7 @@ pub fn skew_kostka_stats(
         w
     };
 
-    let mut dp: HashMap<Partition, BigUint> = HashMap::new();
+    let mut dp = partition_count_map();
     dp.insert(mu.clone(), BigUint::one());
     let mut peak_states = dp.len();
     let mut level_states = vec![dp.len()];
@@ -286,7 +389,7 @@ pub fn skew_kostka_stats(
             continue;
         }
 
-        let mut new_dp: HashMap<Partition, BigUint> = HashMap::new();
+        let mut new_dp = partition_count_map();
         for (alpha, count) in &dp {
             for_each_horizontal_strip_extension(alpha, lambda, strip_size, |beta| {
                 *new_dp.entry(beta).or_insert_with(BigUint::zero) += count;
@@ -543,7 +646,7 @@ pub fn flagged_skew_kostka_legacy(
     }
 
     let n = lambda.num_parts();
-    let mut dp: HashMap<Partition, BigUint> = HashMap::new();
+    let mut dp = partition_count_map();
     dp.insert(mu.clone(), BigUint::one());
 
     for (i, &strip_size) in w.iter().enumerate() {
@@ -561,7 +664,7 @@ pub fn flagged_skew_kostka_legacy(
             .map(|&f| (f as usize).min(n))
             .unwrap_or(n);
 
-        let mut new_dp: HashMap<Partition, BigUint> = HashMap::new();
+        let mut new_dp = partition_count_map();
         for (alpha, count) in &dp {
             for beta in horizontal_strip_extensions_restricted_legacy(
                 alpha, lambda, strip_size, row_lo, row_hi,
@@ -604,7 +707,7 @@ pub fn flagged_skew_kostka(
     }
 
     let n = lambda.num_parts();
-    let mut dp: HashMap<Partition, BigUint> = HashMap::new();
+    let mut dp = partition_count_map();
     dp.insert(mu.clone(), BigUint::one());
 
     for (i, &strip_size) in w.iter().enumerate() {
@@ -621,7 +724,7 @@ pub fn flagged_skew_kostka(
             .map(|&f| (f as usize).min(n))
             .unwrap_or(n);
 
-        let mut new_dp: HashMap<Partition, BigUint> = HashMap::new();
+        let mut new_dp = partition_count_map();
         for (alpha, count) in &dp {
             for_each_horizontal_strip_extension_restricted(
                 alpha,
@@ -1007,7 +1110,7 @@ pub fn strict_skew_kostka_legacy(
     }
 
     // Level-by-level DP with per-row strictness.
-    let mut dp: HashMap<Partition, BigUint> = HashMap::new();
+    let mut dp = partition_count_map();
     dp.insert(mu.clone(), BigUint::one());
 
     for (i, &strip_size) in w.iter().enumerate() {
@@ -1018,7 +1121,7 @@ pub fn strict_skew_kostka_legacy(
             continue;
         }
 
-        let mut new_dp: HashMap<Partition, BigUint> = HashMap::new();
+        let mut new_dp = partition_count_map();
         for (alpha, count) in &dp {
             for beta in strict_horizontal_strip_extensions_legacy(
                 alpha,
@@ -1119,7 +1222,7 @@ pub fn strict_skew_kostka(
         }
     }
 
-    let mut dp: HashMap<Partition, BigUint> = HashMap::new();
+    let mut dp = partition_count_map();
     dp.insert(mu.clone(), BigUint::one());
 
     for (i, &strip_size) in w.iter().enumerate() {
@@ -1127,7 +1230,7 @@ pub fn strict_skew_kostka(
             continue;
         }
 
-        let mut new_dp: HashMap<Partition, BigUint> = HashMap::new();
+        let mut new_dp = partition_count_map();
         for (alpha, count) in &dp {
             for_each_strict_horizontal_strip_extension(
                 alpha,
