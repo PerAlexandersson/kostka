@@ -6,6 +6,7 @@ use kostka::ehrhart::{
     compute_ehrhart_legacy_with_mode, compute_ehrhart_with_mode, compute_hstar, is_palindromic,
     is_unimodal, verify_reciprocity, EhrhartInterpolation,
 };
+use kostka::flow::FlowPolytope;
 use kostka::gt_dim::gt_polytope_dim_full;
 use kostka::kostka_dp::{
     flagged_skew_kostka, kostka, skew_kostka, strict_kostka, strict_skew_kostka,
@@ -48,6 +49,9 @@ EXAMPLES:
 
   h*-vector and palindromicity/unimodality:
     kostka hstar --lambda 3,2,1 -w 1,1,1,1,1,1
+
+  h*-vector of a flow polytope:
+    kostka flow-hstar --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1
 
   Number of SYT of shape (5,3,2) with hook lengths:
     kostka syt --lambda 5,3,2 --hooks
@@ -364,6 +368,122 @@ EXAMPLES:
         /// Assume the GT polytope is Gorenstein and use the codegree-based interpolation
         #[arg(long, conflicts_with = "no_reciprocity")]
         gorenstein: bool,
+    },
+
+    /// Count lattice points in a dilated acyclic flow polytope
+    ///
+    /// The flow polytope is
+    ///   F_G(a) = {x_e >= 0 : out_x(v) - in_x(v) = a_v}.
+    /// Its t-th Ehrhart value is the number of nonnegative integer flows with
+    /// netflow t*a.  Edges are 1-based by default and may be repeated.
+    #[command(after_help = "\
+EXAMPLES:
+  Count flows in the diamond graph at dilation 5:
+    kostka flow-count --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1 --dilation 5
+
+  Parallel edges are allowed:
+    kostka flow-count --edges '1->2,1->2' --netflow 1,-1 --dilation 4")]
+    FlowCount {
+        /// Directed edges, e.g. '1->2,1->3,2->4,3->4'
+        #[arg(long)]
+        edges: String,
+
+        /// Netflow vector a, e.g. '1,0,0,-1'
+        #[arg(long)]
+        netflow: String,
+
+        /// Dilation t
+        #[arg(long, default_value = "1")]
+        dilation: u64,
+
+        /// Interpret edge endpoints as 0-based instead of 1-based
+        #[arg(long)]
+        zero_based: bool,
+
+        /// Output format: text (default), json, csv
+        #[arg(long, default_value = "text")]
+        format: String,
+
+        /// Abort DP if memoization exceeds N states
+        #[arg(long)]
+        max_states: Option<usize>,
+    },
+
+    /// Ehrhart polynomial of an acyclic flow polytope
+    ///
+    /// Computes the polynomial t ↦ |t F_G(a) ∩ Z^E| by exact interpolation.
+    /// By default it uses Ehrhart-Macdonald reciprocity: negative evaluations
+    /// are relative-interior flow counts.
+    #[command(after_help = "\
+EXAMPLES:
+  Ehrhart polynomial of the diamond flow polytope:
+    kostka flow-ehrhart --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1")]
+    FlowEhrhart {
+        /// Directed edges, e.g. '1->2,1->3,2->4,3->4'
+        #[arg(long)]
+        edges: String,
+
+        /// Netflow vector a, e.g. '1,0,0,-1'
+        #[arg(long)]
+        netflow: String,
+
+        /// Interpret edge endpoints as 0-based instead of 1-based
+        #[arg(long)]
+        zero_based: bool,
+
+        /// Print P(1), P(2), ..., P(N) below the polynomial
+        #[arg(long, default_value = "5")]
+        show_values: u64,
+
+        /// Output format: text (default), json, csv
+        #[arg(long, default_value = "text")]
+        format: String,
+
+        /// Use plain positive-dilation interpolation instead of reciprocity
+        #[arg(long)]
+        no_reciprocity: bool,
+
+        /// Abort DP if memoization exceeds N states
+        #[arg(long)]
+        max_states: Option<usize>,
+    },
+
+    /// h*-vector of an acyclic flow polytope
+    ///
+    /// Computes the Ehrhart polynomial by exact flow-count interpolation, then
+    /// converts to the h*-vector using the standard binomial-basis formula.
+    /// By default it uses Ehrhart-Macdonald reciprocity.
+    #[command(after_help = "\
+EXAMPLES:
+  h*-vector of the diamond flow polytope:
+    kostka flow-hstar --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1
+
+  h*-vector of a two-parallel-edge segment:
+    kostka flow-hstar --edges '1->2,1->2' --netflow 1,-1")]
+    FlowHstar {
+        /// Directed edges, e.g. '1->2,1->3,2->4,3->4'
+        #[arg(long)]
+        edges: String,
+
+        /// Netflow vector a, e.g. '1,0,0,-1'
+        #[arg(long)]
+        netflow: String,
+
+        /// Interpret edge endpoints as 0-based instead of 1-based
+        #[arg(long)]
+        zero_based: bool,
+
+        /// Output format: text (default), json, csv
+        #[arg(long, default_value = "text")]
+        format: String,
+
+        /// Use plain positive-dilation interpolation instead of reciprocity
+        #[arg(long)]
+        no_reciprocity: bool,
+
+        /// Abort DP if memoization exceeds N states
+        #[arg(long)]
+        max_states: Option<usize>,
     },
 
     /// Number of standard Young tableaux of shape λ (hook-length formula)
@@ -728,6 +848,151 @@ fn main() {
                 }
             }
         }
+        Command::FlowCount {
+            edges,
+            netflow,
+            dilation,
+            zero_based,
+            format,
+            max_states,
+        } => {
+            let flow = parse_flow(&edges, &netflow, zero_based);
+            let count = flow
+                .count_lattice_points(dilation, max_states)
+                .unwrap_or_else(|e| exit_err(&e));
+            let edge_str = flow_edges_string(&flow, zero_based);
+            match format.as_str() {
+                "json" => println!(
+                    "{{\"vertices\":{},\"edges\":[{}],\"netflow\":[{}],\"dilation\":{},\"count\":\"{}\"}}",
+                    flow.vertices(),
+                    flow_edges_json(&flow, zero_based),
+                    json_i64s(flow.netflow()),
+                    dilation,
+                    count
+                ),
+                "csv" => println!(
+                    "{},\"{}\",\"{}\",{},{}",
+                    flow.vertices(),
+                    edge_str,
+                    format_i64s(flow.netflow()),
+                    dilation,
+                    count
+                ),
+                _ => {
+                    println!("flow lattice count:");
+                    println!("  vertices: {}", flow.vertices());
+                    println!("  edges:    {}", edge_str);
+                    println!("  netflow:  {}", format_i64s(flow.netflow()));
+                    println!("  dilation: {}", dilation);
+                    println!("  count:    {}", count);
+                }
+            }
+        }
+        Command::FlowEhrhart {
+            edges,
+            netflow,
+            zero_based,
+            show_values,
+            format,
+            no_reciprocity,
+            max_states,
+        } => {
+            let flow = parse_flow(&edges, &netflow, zero_based);
+            let poly = if no_reciprocity {
+                flow.ehrhart_poly_positive(max_states)
+            } else {
+                flow.ehrhart_poly(max_states)
+            }
+            .unwrap_or_else(|e| exit_err(&e));
+            let edge_str = flow_edges_string(&flow, zero_based);
+            match format.as_str() {
+                "json" => {
+                    let vals: Vec<String> = (1..=show_values)
+                        .map(|n| poly.eval(n).to_string())
+                        .collect();
+                    println!(
+                        "{{\"vertices\":{},\"edges\":[{}],\"netflow\":[{}],\"degree\":{},\"polynomial\":\"{}\",\"values\":[{}]}}",
+                        flow.vertices(),
+                        flow_edges_json(&flow, zero_based),
+                        json_i64s(flow.netflow()),
+                        poly.degree,
+                        poly.display(),
+                        vals.join(",")
+                    );
+                }
+                "csv" => println!(
+                    "{},\"{}\",\"{}\",{},\"{}\"",
+                    flow.vertices(),
+                    edge_str,
+                    format_i64s(flow.netflow()),
+                    poly.degree,
+                    poly.display()
+                ),
+                _ => {
+                    println!("Ehrhart polynomial of flow polytope:");
+                    println!("  vertices:   {}", flow.vertices());
+                    println!("  edges:      {}", edge_str);
+                    println!("  netflow:    {}", format_i64s(flow.netflow()));
+                    println!("  degree:     {}", poly.degree);
+                    println!("  polynomial: {}", poly.display_factored());
+                    let vals: Vec<String> = (1..=show_values)
+                        .map(|n| format!("t={} -> {}", n, poly.eval(n)))
+                        .collect();
+                    println!("  values:     {}", vals.join(",  "));
+                }
+            }
+        }
+        Command::FlowHstar {
+            edges,
+            netflow,
+            zero_based,
+            format,
+            no_reciprocity,
+            max_states,
+        } => {
+            let flow = parse_flow(&edges, &netflow, zero_based);
+            let poly = if no_reciprocity {
+                flow.ehrhart_poly_positive(max_states)
+            } else {
+                flow.ehrhart_poly(max_states)
+            }
+            .unwrap_or_else(|e| exit_err(&e));
+            let hstar = compute_hstar(&poly);
+            let pal = is_palindromic(&hstar);
+            let uni = is_unimodal(&hstar);
+            let hstar_str = bracketed_bigints(&hstar);
+            let edge_str = flow_edges_string(&flow, zero_based);
+            match format.as_str() {
+                "json" => println!(
+                    "{{\"vertices\":{},\"edges\":[{}],\"netflow\":[{}],\"degree\":{},\"hstar\":[{}],\"palindromic\":{},\"unimodal\":{}}}",
+                    flow.vertices(),
+                    flow_edges_json(&flow, zero_based),
+                    json_i64s(flow.netflow()),
+                    poly.degree,
+                    hstar.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+                    pal,
+                    uni
+                ),
+                "csv" => println!(
+                    "{},\"{}\",\"{}\",{},\"{}\"",
+                    flow.vertices(),
+                    edge_str,
+                    format_i64s(flow.netflow()),
+                    poly.degree,
+                    hstar_str
+                ),
+                _ => {
+                    println!("h*-vector of flow polytope:");
+                    println!("  vertices:    {}", flow.vertices());
+                    println!("  edges:       {}", edge_str);
+                    println!("  netflow:     {}", format_i64s(flow.netflow()));
+                    println!("  degree:      {}", poly.degree);
+                    println!("  h* =         {}", hstar_str);
+                    println!("  palindromic: {}", if pal { "yes" } else { "no" });
+                    println!("  unimodal:    {}", if uni { "yes" } else { "no" });
+                }
+            }
+        }
         Command::Syt { lambda, hooks } => {
             let lam = parse_part(&lambda);
             let count = count_syt(&lam);
@@ -797,6 +1062,82 @@ fn parse_opt_weight(s: Option<&str>) -> Option<Vec<u32>> {
     s.map(|x| parse_wt(x))
 }
 
+fn parse_flow(edges: &str, netflow: &str, zero_based: bool) -> FlowPolytope {
+    let net = parse_netflow(netflow).unwrap_or_else(|e| exit_err(&e));
+    let parsed_edges =
+        parse_flow_edges(edges, net.len(), zero_based).unwrap_or_else(|e| exit_err(&e));
+    FlowPolytope::new(net.len(), parsed_edges, net).unwrap_or_else(|e| exit_err(&e))
+}
+
+fn parse_netflow(s: &str) -> Result<Vec<i64>, String> {
+    let values = s
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            part.parse::<i64>()
+                .map_err(|_| format!("invalid netflow entry {part:?}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if values.is_empty() {
+        return Err("netflow vector is empty".to_string());
+    }
+    Ok(values)
+}
+
+fn parse_flow_edges(
+    s: &str,
+    vertices: usize,
+    zero_based: bool,
+) -> Result<Vec<(usize, usize)>, String> {
+    let mut edges = Vec::new();
+    for raw in s
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+    {
+        let token = raw.trim();
+        let (tail, head) = if let Some((a, b)) = token.split_once("->") {
+            (a, b)
+        } else if let Some((a, b)) = token.split_once('-') {
+            (a, b)
+        } else {
+            return Err(format!(
+                "invalid edge {token:?}; use forms like 1->2 or 1-2"
+            ));
+        };
+        let tail = parse_vertex(tail, vertices, zero_based)?;
+        let head = parse_vertex(head, vertices, zero_based)?;
+        edges.push((tail, head));
+    }
+    if edges.is_empty() {
+        return Err("edge list is empty".to_string());
+    }
+    Ok(edges)
+}
+
+fn parse_vertex(s: &str, vertices: usize, zero_based: bool) -> Result<usize, String> {
+    let raw = s
+        .parse::<usize>()
+        .map_err(|_| format!("invalid vertex label {s:?}"))?;
+    let vertex = if zero_based {
+        raw
+    } else {
+        raw.checked_sub(1)
+            .ok_or_else(|| "1-based vertex labels must be positive".to_string())?
+    };
+    if vertex >= vertices {
+        let label = if zero_based { vertex } else { vertex + 1 };
+        return Err(format!(
+            "vertex label {label} is outside the netflow vector of length {vertices}"
+        ));
+    }
+    Ok(vertex)
+}
+
+fn exit_err(message: &str) -> ! {
+    eprintln!("{message}");
+    std::process::exit(1);
+}
+
 // ── formatting helpers ─────────────────────────────────────────────────────────
 
 fn format_weight(w: &[u32]) -> String {
@@ -814,6 +1155,51 @@ fn json_ints(v: &[u32]) -> String {
             .collect::<Vec<_>>()
             .join(",")
     )
+}
+
+fn json_i64s(v: &[i64]) -> String {
+    format_i64s(v)
+}
+
+fn format_i64s(v: &[i64]) -> String {
+    v.iter()
+        .map(|x| x.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn bracketed_bigints(v: &[num_bigint::BigInt]) -> String {
+    format!(
+        "[{}]",
+        v.iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+fn flow_edges_string(flow: &FlowPolytope, zero_based: bool) -> String {
+    flow.edges()
+        .iter()
+        .map(|&(tail, head)| {
+            let tail = if zero_based { tail } else { tail + 1 };
+            let head = if zero_based { head } else { head + 1 };
+            format!("{tail}->{head}")
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn flow_edges_json(flow: &FlowPolytope, zero_based: bool) -> String {
+    flow.edges()
+        .iter()
+        .map(|&(tail, head)| {
+            let tail = if zero_based { tail } else { tail + 1 };
+            let head = if zero_based { head } else { head + 1 };
+            format!("[{tail},{head}]")
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn skew_shape_str(lam: &Partition, inner: &Partition) -> String {

@@ -104,6 +104,31 @@ The h*-vector of GT(λ/μ, w) is extracted from the Ehrhart series:
 where d = deg. The coefficients h*_0, h*_1, ..., h*_d are non-negative integers. The
 h*-vector is not unimodal in general for GT polytopes.
 
+### Flow polytopes
+
+For an acyclic directed graph G and an integral netflow vector a with sum zero, the
+flow polytope is
+
+    F_G(a) = {x_e >= 0 : out_x(v) - in_x(v) = a_v for every vertex v}.
+
+The t-th Ehrhart value is the number of nonnegative integer flows with netflow t a.
+The `flow-count`, `flow-ehrhart`, and `flow-hstar` subcommands compute these values
+by a topological-order dynamic program and exact interpolation.  By default,
+`flow-ehrhart` and `flow-hstar` use Ehrhart-Macdonald reciprocity: negative
+evaluations come from relative-interior flow counts, where every supported edge
+has positive flow.  Use `--no-reciprocity` to force plain positive-dilation
+interpolation. Edge endpoints are 1-based by default, and parallel edges may be
+repeated in the edge list.
+
+Examples:
+
+```bash
+kostka flow-count --edges '1->2,1->2' --netflow 1,-1 --dilation 4
+kostka flow-ehrhart --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1
+kostka flow-hstar --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1
+kostka flow-hstar --edges '1->2,1->3,2->4,3->4' --netflow 1,0,0,-1 --no-reciprocity
+```
+
 ### Row-flagged Kostka coefficients
 
 A row flag restricts which rows of the SSYT each label may occupy:
