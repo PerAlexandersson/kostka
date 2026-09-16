@@ -2,7 +2,7 @@
 name = "kostka"
 version = "0.1.0"
 edition = "2021"
-description = "Kostka coefficients, Ehrhart polynomials of Gelfand-Tsetlin polytopes, and h*-vectors"
+description = "Retired Kostka/GT/Ehrhart implementation; use ehrcalc or lrcalc-rs"
 license = "MIT"
 publish = false
 

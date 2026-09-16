@@ -1,18 +1,21 @@
-# kostka
+# kostka (retired)
 
 > **Status: retired legacy project.**
 >
-> Use [Ehrcalc](https://github.com/PerAlexandersson/ehrcalc) for all new work.
-> Ehrcalc is the maintained, standalone Rust workspace, CLI, and MCP server
-> for exact GT/Ehrhart, Kostka, flagged Kostka, Littlewood--Richardson, flow,
-> key-polynomial, and order-polytope computations.  It incorporates the
-> maintained algorithmic engine from this repository and provides JSON, LaTeX,
-> and plain-text output.
+> This repository has been superseded. Choose a maintained replacement:
+>
+> - Use [Ehrcalc](https://github.com/PerAlexandersson/ehrcalc) for exact
+>   GT/Ehrhart and h* computations, Kostka and flagged Kostka coefficients,
+>   flows, key polynomials, order polytopes, and its CLI/MCP interfaces.
+> - Use [lrcalc-rs](https://github.com/PerAlexandersson/lrcalc-rs) for
+>   high-performance Littlewood--Richardson, Kostka, Schur, and Schubert
+>   computation, especially when classic lrcalc CLI/C-ABI compatibility is
+>   wanted.
 >
 > This repository remains available as a historical implementation and
-> reproducibility reference.  It should not receive new features.  The legacy
-> database-population and exploratory command surfaces remain here until the
-> Ehrcalc compatibility audit is complete.
+> reproducibility reference. It is frozen: no new features or routine support
+> are planned. Its database-population, table, and exploratory command surfaces
+> are retained only so old computations can be reproduced.
 
 A CLI utility for computing Kostka coefficients, skew Kostka coefficients, Ehrhart
 polynomials of Gelfand-Tsetlin polytopes, and h*-vectors. All computations use exact
