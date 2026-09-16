@@ -20,7 +20,7 @@ use num_traits::{One, Zero};
 use rayon::prelude::*;
 
 pub struct EhrhartPoly {
-    /// Coefficients of the polynomial in n: poly[k] = coeff of n^k.
+    /// Coefficients of the polynomial in n: `poly[k]` is the coefficient of `n^k`.
     pub coeffs: Vec<BigRational>,
     /// Degree (index of highest non-zero coefficient).
     pub degree: usize,

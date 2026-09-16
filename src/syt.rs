@@ -5,7 +5,7 @@ use num_bigint::BigUint;
 use num_traits::One;
 
 /// Compute hook lengths for all cells of lambda.
-/// hook(i, j) = lambda[i] - j + lambda'[j] - i - 1  (0-indexed i, j).
+/// `hook(i, j) = lambda[i] - j + lambda'[j] - i - 1` (0-indexed i, j).
 pub fn hook_lengths(lambda: &Partition) -> Vec<Vec<u32>> {
     let conj = lambda.conjugate_partition();
     lambda
