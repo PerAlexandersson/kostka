@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "Kostka coefficients, Ehrhart polynomials of Gelfand-Tsetlin polytopes, and h*-vectors"
 license = "MIT"
+publish = false
 
 [lib]
 name = "kostka"
